@@ -1,0 +1,28 @@
+---
+- name: Validate mandatory variables for gitlabprj_cud
+  ansible.builtin.assert:
+    that:
+      - project_name is defined
+      - gitlab_token is defined
+      - gitlab_url is defined
+    msg: "Mandatory variables missing for gitlabprj_cud (project_name, gitlab_token, gitlab_url)"
+    quiet: true
+
+- name: Manage GitLab project (Create, Update, Delete)
+  community.general.gitlab_project:
+    name: "{{ project_name }}"
+    state: "{{ project_state | default('present') }}"
+    api_url: "{{ gitlab_url | default('http://localhost:8080') }}"
+    api_token: "{{ gitlab_token }}"
+    import_url: "{{ project_import | default(omit) }}"  # Not for templates
+    visibility: "{{ project_visibility | default('private') }}"
+    path: "{{ project_path | default(project_name | lower | replace(' ', '-')) }}"
+    merge_method: "{{ project_merge_method | default('merge') }}"
+    issues_enabled: "{{ project_issues_enabled | default(true) }}"
+    wiki_enabled: "{{ project_wiki_enabled | default(true) }}"
+    snippets_enabled: "{{ project_snippets_enabled | default(false) }}"
+    validate_certs: "{{ gitlab_validate_certs | default(false) }}"
+  register: gitlab_res
+  retries: 5
+  delay: 10
+  until: gitlab_res is not failed

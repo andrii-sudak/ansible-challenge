@@ -1,0 +1,32 @@
+version: '3.6'
+
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:latest
+    container_name: local-gitlab
+    hostname: 'localhost'
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://localhost:8080'
+        nginx['listen_port'] = 80
+        nginx['listen_https'] = false
+        # Allow local import access
+        gitlab_rails['trusted_proxies'] = ['127.0.0.1', 'localhost']
+        # Plain text password for local test only
+        gitlab_rails['initial_root_password'] = '&%FZa4OC2$8GDi'
+    ports:
+      - '8080:80'
+    shm_size: '256m'
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/-/readiness"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  artifactory-mock:
+    image: nginx:alpine
+    container_name: local-artifactory
+    ports:
+      - '8081:80'
+    volumes:
+      - ./mock-data:/usr/share/nginx/html:ro

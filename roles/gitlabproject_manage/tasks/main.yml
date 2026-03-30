@@ -1,0 +1,15 @@
+# This is the main entry point for the role. It validates the input action
+# and then dynamically includes the corresponding task file.
+- name: Validate mandatory variables for action
+  ansible.builtin.assert:
+    that:
+      - playbook_action is defined
+      - gitlab_url is defined
+      - playbook_action in ['gitlabprj_cud', 'gitlabimp_c', 'gitlabprjlist_get']
+    msg: "Action '{{ playbook_action | default('UNDEFINED') }}' is invalid or mandatory variable 'gitlab_url' is missing"
+    quiet: true
+
+
+# Just an example. I prefer code that's cleaner (three includes)
+- name: Include specific action tasks
+  ansible.builtin.include_tasks: "{{ playbook_action }}.yml"

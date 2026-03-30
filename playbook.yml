@@ -1,0 +1,100 @@
+---
+- name: GitLab Project Management Playbook
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_prompt:
+    # Just an example. In practice, I prefer non-interactive flow for code that’s ready for CI/CD.
+    - name: user_action
+      prompt: |
+        Select GitLab Action:
+        1: Create Project
+        2: Update Project Visibility (Public)
+        3: Delete Project
+        4: List All Projects
+        5: Import Template from Artifactory
+        Enter choice (default 4)
+      private: false
+      default: "4"
+
+  vars:
+    # Can be set as extra vars (ansible-playbook playbook.yml -e "base_gitlab_url=http://localhost:8080")
+    base_gitlab_url: "http://localhost:8080"
+    base_artifactory_url: "http://localhost:8081"
+    base_gitlab_token: "YOUR_GITLAB_TOKEN"
+    dev_project_name: "ansible-demo-project"
+
+    action_map:
+      "1": "create"
+      "2": "update"
+      "3": "delete"
+      "4": "list"
+      "5": "import"
+
+  tasks:
+    - name: Map input to action
+      ansible.builtin.set_fact:
+        mapped_action: "{{ action_map[user_action] }}"
+
+    # Create Project
+    - name: "Action: Create Project - {{ dev_project_name }}"
+      ansible.builtin.include_role:
+        name: gitlabproject_manage
+      vars:
+        playbook_action: "gitlabprj_cud"
+        gitlab_url: "{{ base_gitlab_url }}"
+        gitlab_token: "{{ base_gitlab_token }}"
+        project_name: "{{ dev_project_name }}"
+        project_state: "present"
+        project_visibility: "private"
+        project_merge_method: "ff"
+      when: mapped_action == 'create'
+
+    # Update Project
+    - name: "Action: Update Project Visibility - {{ dev_project_name }} (to public)"
+      ansible.builtin.include_role:
+        name: gitlabproject_manage
+      vars:
+        playbook_action: "gitlabprj_cud"
+        gitlab_url: "{{ base_gitlab_url }}"
+        gitlab_token: "{{ base_gitlab_token }}"
+        project_name: "{{ dev_project_name }}"
+        project_state: "present"
+        project_visibility: "public"
+      when: mapped_action == 'update'
+
+    # Delete Project
+    - name: "Action: Delete Project - {{ dev_project_name }}"
+      ansible.builtin.include_role:
+        name: gitlabproject_manage
+      vars:
+        playbook_action: "gitlabprj_cud"
+        gitlab_url: "{{ base_gitlab_url }}"
+        gitlab_token: "{{ base_gitlab_token }}"
+        project_name: "{{ dev_project_name }}"
+        project_state: "absent"
+      when: mapped_action == 'delete'
+
+    # List Projects
+    - name: "Action: List All GitLab Projects"
+      ansible.builtin.include_role:
+        name: gitlabproject_manage
+      vars:
+        playbook_action: "gitlabprjlist_get"
+        gitlab_url: "{{ base_gitlab_url }}"
+        gitlab_token: "{{ base_gitlab_token }}"
+        gitlab_projects_output_file: "./gitlab_projects.json"
+      when: mapped_action == 'list'
+
+    # Import Project Template
+    - name: "Action: Import Project Template - 'template.tar.gz'"
+      ansible.builtin.include_role:
+        name: gitlabproject_manage
+      vars:
+        playbook_action: "gitlabimp_c"
+        gitlab_url: "{{ base_gitlab_url }}"
+        gitlab_token: "{{ base_gitlab_token }}"
+        artifactory_url: "{{ base_artifactory_url }}"
+        project_template: "template.tar.gz"
+      when: mapped_action == 'import'

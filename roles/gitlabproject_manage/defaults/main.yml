@@ -1,0 +1,11 @@
+---
+# Default variables for gitlabproject_manage role
+# Example
+project_state: "present"
+project_visibility: "private"
+project_merge_method: "merge"
+project_issues_enabled: true
+project_wiki_enabled: true
+project_snippets_enabled: false
+gitlab_validate_certs: false
+gitlab_projects_output_file: "/tmp/gitlab_projects.json"

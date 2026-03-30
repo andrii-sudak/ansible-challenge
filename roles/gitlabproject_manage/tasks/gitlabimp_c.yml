@@ -1,0 +1,78 @@
+---
+- name: Validate mandatory variables for gitlabimp_c
+  ansible.builtin.assert:
+    that:
+      - artifactory_url is defined
+      - project_template is defined
+      - gitlab_token is defined
+      - gitlab_url is defined
+    msg: "Mandatory variable is missing for gitlabimp_c (artifactory_url, project_template, gitlab_token, gitlab_url)"
+    quiet: true
+
+- name: Create temporary directory for template download
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: _gitlab_template
+  register: temp_dir
+
+- name: Download project template from Artifactory
+  ansible.builtin.get_url:
+    url: "{{ artifactory_url }}/{{ project_template }}"
+    dest: "{{ temp_dir.path }}/{{ project_template }}"
+    validate_certs: false
+  register: download_template
+  retries: 5
+  delay: 10
+  until: download_template is success
+
+- name: Extract project name from template parameter
+  ansible.builtin.set_fact:
+    project_name_from_template: "{{ project_template | regex_replace('\\.tar\\.gz$', '') }}"
+
+- name: Ensure GitLab settings allow import sources
+  ansible.builtin.uri:
+    url: "{{ gitlab_url }}/api/v4/application/settings"
+    method: PUT
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_token }}"
+    body_format: json
+    body:
+      import_sources: ["gitlab_project"]
+    status_code: [200, 201]
+  register: settings_update
+  retries: 5
+  delay: 10
+  until: settings_update.status in [200, 201]
+
+- name: Import project template to GitLab using GitLab remote-import API
+  # Using command because ansible.builtin.uri doesn't easily support multipart/form-data for file uploads
+  ansible.builtin.command: >
+    curl -sS -X POST
+    --header "PRIVATE-TOKEN: {{ gitlab_token }}"
+    -F "path={{ project_name | default(project_name_from_template) }}"
+    -F "file=@{{ download_template.dest }}"
+    {{ gitlab_url }}/api/v4/projects/import
+  register: import_result
+  changed_when: true
+
+- name: Retrieve the project ID from import response
+  ansible.builtin.set_fact:
+    imported_project_id: "{{ (import_result.stdout | from_json).id }}"
+
+- name: Wait for GitLab project import to complete
+  ansible.builtin.uri:
+    url: "{{ gitlab_url }}/api/v4/projects/{{ imported_project_id }}/import"
+    method: GET
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_token }}"
+  register: import_status
+  until: import_status.json.import_status == 'finished'
+  retries: 10
+  delay: 10
+  failed_when: import_status.json.import_status == 'failed'
+
+
+- name: Clean up temporary directory
+  ansible.builtin.file:
+    path: "{{ temp_dir.path }}"
+    state: absent

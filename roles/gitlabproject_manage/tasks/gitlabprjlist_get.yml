@@ -1,0 +1,34 @@
+---
+- name: Validate mandatory variables for gitlabprjlist_get
+  ansible.builtin.assert:
+    that:
+      - gitlab_token is defined
+      - gitlab_url is defined
+    msg: "Mandatory variables gitlab_token and gitlab_url are missing for gitlabprjlist_get"
+    quiet: true
+
+- name: Retrieve list of GitLab projects
+  ansible.builtin.uri:
+    url: "{{ gitlab_url }}/api/v4/projects?simple=true"
+    method: GET
+    headers:
+      PRIVATE-TOKEN: "{{ gitlab_token }}"
+    return_content: true
+    status_code: 200
+    validate_certs: "{{ gitlab_validate_certs | default(false) }}"
+  register: projects_list
+  retries: 5
+  delay: 10
+  until: projects_list.status == 200
+
+- name: Write project list out to JSON file
+  ansible.builtin.copy:
+    content: "{{ projects_list.json | to_nice_json }}"
+    dest: "{{ gitlab_projects_output_file | default('/tmp/gitlab_projects.json') }}"
+
+- name: Display retrieved project list
+  ansible.builtin.debug:
+    msg:
+      - "Retrieved {{ projects_list.json | length }} projects from GitLab"
+      - "Output written to: {{ gitlab_projects_output_file | default('/tmp/gitlab_projects.json') }}"
+      - "First 5 projects (if any): {{ projects_list.json[:5] | map(attribute='name') | list }}"
